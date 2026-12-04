@@ -17,6 +17,23 @@ jobs:
 
     runs-on: ubuntu-latest
 
+    # Real MySQL server so the database integration tests run against MySQL, not mocks
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: planix
+          MYSQL_USER: planix
+          MYSQL_PASSWORD: planix
+          MYSQL_ROOT_PASSWORD: planix-root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uplanix -pplanix"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=20
+
     steps:
     - uses: actions/checkout@v4
     - name: Set up Python 3.10
@@ -37,5 +54,7 @@ jobs:
     - name: Test with pytest
       env:
         PYTHONPATH: ${{ github.workspace }}
+        PLANIX_DB_HOST: 127.0.0.1
+        PLANIX_REQUIRE_MYSQL: "1"
       run: |
         xvfb-run -a pytest -n auto --tb=short
