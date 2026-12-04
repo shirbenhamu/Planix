@@ -5,3 +5,5 @@ psutil
 pytest-mock
 holidays
 pytest-xdist
+PyMySQL
+cryptography

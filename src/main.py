@@ -27,8 +27,9 @@ def main():
             print(f"Critical Error: Missing required system file {path}")
             return
 
-    # Initialize core system data parser infrastructure
-    parser = ParserFactory.create_parser("txt")
+    # Initialize the data source: MySQL by default (PLANIX_DATA_SOURCE=mysql|txt),
+    # falling back to plain text files if the database server is unreachable
+    parser = ParserFactory.create_default_parser()
     manager = DataManager(parser)
     
     try:

@@ -42,6 +42,10 @@ Config file (JSON) — CLI flags override matching config keys:
       }
     }
 
+Read the input data from MySQL instead of text files (see README, "Database"):
+
+    python -m src.cli --source mysql --programs 83101,83102
+
 Valid sort keys (section-3 metrics): min_gap_mandatory, avg_gap_all,
 elective_conflicts, mandatory_span, max_exams_per_day.
 """
@@ -207,6 +211,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--window", type=int, help="Top-N window size (number of schedules to show).")
     parser.add_argument("--output", help="Write the listing to this file (default: stdout).")
     parser.add_argument("--work-file", dest="work_file", help="Where the raw generated results are written.")
+    parser.add_argument(
+        "--source", choices=["txt", "mysql"],
+        help="Data source: 'txt' (default) reads the input files; 'mysql' reads courses, exam periods "
+             "and selected programs from the MySQL database (files given with --courses/--exam-periods "
+             "are imported into MySQL first).",
+    )
 
     # --- PLAN-407: Advanced Academic K-Constraints Core Flags ---
     parser.add_argument("--min-days-mandatory", type=int, metavar="K", help="2.1: Min days between mandatory exams.")
@@ -288,22 +298,39 @@ def resolve_options(args: argparse.Namespace, config: dict) -> dict:
         "output": args.output or config.get("output"),
         "work_file": args.work_file or config.get("work_file") or DEFAULT_WORK_FILE,
         "constraints": config.get("constraints"),
+        "source": getattr(args, "source", None) or config.get("source") or "txt",
+        "courses_given": bool(args.courses or config.get("courses")),
+        "exam_periods_given": bool(args.exam_periods or config.get("exam_periods")),
     }
 
 
 def _load_data_manager(opts: dict) -> Tuple[DataManager, List[str]]:
-    parser_obj = ParserFactory.create_parser("txt")
+    source = opts.get("source", "txt")
+    parser_obj = ParserFactory.create_parser(source)
+    courses_path, periods_path, programs_path = (
+        opts["courses"], opts["exam_periods"], DEFAULT_PROGRAMS_PATH)
+
+    if source == "mysql":
+        from src.parsers.mysql_parser import MYSQL_SOURCE
+        parser_obj.repository.db.init_schema()
+        # Without explicit input files, everything is read straight from the database
+        if not opts.get("courses_given"):
+            courses_path = MYSQL_SOURCE
+        if not opts.get("exam_periods_given"):
+            periods_path = MYSQL_SOURCE
+        programs_path = MYSQL_SOURCE
+
     DataManager._instance = None
     data_manager = DataManager(parser_obj)
     data_manager.courses = {
         course.course_id: course
-        for course in parser_obj.parse_courses(opts["courses"])
+        for course in parser_obj.parse_courses(courses_path)
     }
-    data_manager.exam_periods = parser_obj.parse_exam_periods(opts["exam_periods"])
+    data_manager.exam_periods = parser_obj.parse_exam_periods(periods_path)
 
     programs = opts["programs"]
     if not programs:
-        programs = parser_obj.parse_selected_programs(DEFAULT_PROGRAMS_PATH)
+        programs = parser_obj.parse_selected_programs(programs_path)
     return data_manager, programs
 
 
